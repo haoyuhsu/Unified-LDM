@@ -1,0 +1,47 @@
+# UNIFIED-B, class-conditional ImageNet-1K 256x256 (215M parameters).
+# Defaults assume 8 GPUs: 8 x 64 images x 2 accumulation steps = 1024 images per optimizer step.
+
+model:
+  conditioning: class
+  size: B                  # T | S | B
+  image_size: 256
+  patch_size: 16
+  latent_dim: 32
+  num_classes: 1000
+  in_context_len: 32       # class tokens prepended from block `in_context_start` on
+  in_context_start: 4
+  timestep_shift: 0.5
+  noising_t_start: 0.7     # decoder-input noising draws t from [noising_t_start, 1]
+  flow_steps: 12           # flow-matching draws per image in one training step
+  flow_chunk: 4            # draws processed per backbone pass
+
+training:
+  epochs: 200
+  total_batch_size: 1024   # per optimizer step, over all GPUs and accumulation steps
+  grad_accum_steps: 2
+  num_workers: 8           # per GPU
+  seed: 0
+  precision: bf16          # bf16 | fp32
+  ema_decay: 0.9978
+  clip_grad: 3.0
+  perceptual_weight: 1.0   # LPIPS weight in the reconstruction loss (L1 + LPIPS)
+  flow_weight: 1.0         # weight of the flow-matching loss (a sum over the flow_steps draws)
+  optimizer:
+    lr: 1.0e-4             # multiplied by max(1, total_batch_size / 384)
+    min_lr: 5.0e-5         # scaled like lr
+    betas: [0.9, 0.999]
+    weight_decay: 0.0
+  # Linear warmup to lr, constant until decay_start, cosine decay to min_lr at decay_end, then constant.
+  lr_schedule:
+    warmup_epochs: 20
+    decay_start_epoch: 30
+    decay_end_epoch: 50
+  log_interval: 20         # optimizer steps
+  save_epochs: [40, 80, 120, 160, 200]
+  # gFID / IS of the EMA model during training (set every_epochs to 0 to disable).
+  eval:
+    every_epochs: 40
+    num_images: 50000
+    batch_size: 125        # per GPU
+    cfg_scale: 2.0
+    cfg_interval: [0.1, 1.0]

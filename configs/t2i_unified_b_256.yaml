@@ -1,0 +1,58 @@
+# UNIFIED-B, text-to-image 256x256 (218M parameters + frozen Qwen3-0.6B text encoder).
+# Trained from scratch on the BLIP3o pre-training data; no pretrained VAE.
+# Defaults assume 8 GPUs: 8 x 32 images x 4 accumulation steps = 1024 images per optimizer step.
+
+model:
+  conditioning: text
+  size: B
+  image_size: 256
+  patch_size: 16
+  latent_dim: 32
+  timestep_shift: 0.5
+  noising_t_start: 0.7
+  flow_steps: 12
+  flow_chunk: 4
+  text:
+    text_dim: 1024         # hidden size of the text encoder
+    max_len: 256           # = text_encoder.max_length
+    drop_prob: 0.1         # caption dropout for classifier-free guidance
+
+text_encoder:
+  name: Qwen/Qwen3-0.6B
+  max_length: 256
+
+data:
+  root: /path/to/blip3o-256
+  splits: [journeydb, long-caption, short-caption]
+  shuffle_buffer: 2000     # per dataloader worker
+  num_workers: 8           # per GPU
+
+training:
+  total_steps: 200000
+  total_batch_size: 1024
+  grad_accum_steps: 4
+  seed: 0
+  precision: bf16
+  ema_decay: 0.9978
+  clip_grad: 3.0
+  perceptual_weight: 1.0
+  flow_weight: 1.0         # weight of the flow-matching loss (a sum over the flow_steps draws)
+  optimizer:
+    lr: 1.0e-4             # multiplied by max(1, total_batch_size / 384)
+    min_lr: 5.0e-5         # scaled like lr
+    betas: [0.9, 0.999]
+    weight_decay: 0.0
+  # Linear warmup to lr, constant until decay_start, cosine decay to min_lr at decay_end, then constant.
+  lr_schedule:
+    warmup_steps: 10000
+    decay_start_step: 15000
+    decay_end_step: 25000
+  log_interval: 20
+  checkpoint_interval: 2000
+  max_keep_checkpoints: 3
+  save_steps: [50000, 100000, 150000, 200000]
+  # Sample grid of the EMA model for fixed prompts, written to <output-dir>/samples.
+  sample:
+    every_steps: 2000
+    cfg_scale: 4.0
+    num_steps: 50

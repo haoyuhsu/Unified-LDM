@@ -24,14 +24,15 @@ env/
 .env
 
 # Data, checkpoints, and outputs
-data/
-datasets/
-checkpoints/
-ckpts/
-pretrained/
-outputs/
-results/
-samples/
+/data/
+/datasets/
+/weights/
+/checkpoints/
+/ckpts/
+/pretrained/
+/outputs/
+/results/
+/samples/
 *.pt
 *.pth
 *.ckpt

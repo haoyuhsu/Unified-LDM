@@ -1,0 +1,59 @@
+# UNIFIED-B, text-to-image 512x512 (frozen Qwen3-0.6B text encoder).
+# Used for inference with the released checkpoint, and for fine-tuning a 256x256 model at 512x512:
+#   python scripts/convert_t2i_ckpt_512.py --src <256 checkpoint> --config configs/t2i_unified_b_512.yaml --out <init.safetensors>
+#   torchrun ... train_t2i.py --config configs/t2i_unified_b_512.yaml --init-from <init.safetensors>
+# Defaults assume 8 GPUs: 8 x 8 images x 8 accumulation steps = 512 images per optimizer step.
+
+model:
+  conditioning: text
+  size: B
+  image_size: 512
+  patch_size: 16
+  base_grid: 16            # token grid of the 256x256 pre-training; positions keep its range
+  latent_dim: 32
+  timestep_shift: 0.25
+  noising_t_start: 0.7
+  flow_steps: 12
+  flow_chunk: 4
+  text:
+    text_dim: 1024         # hidden size of the text encoder
+    max_len: 256           # = text_encoder.max_length
+    drop_prob: 0.1         # caption dropout for classifier-free guidance
+
+text_encoder:
+  name: Qwen/Qwen3-0.6B
+  max_length: 256
+
+data:
+  root: /path/to/blip3o-512
+  splits: [journeydb, long-caption, short-caption]
+  shuffle_buffer: 2000     # per dataloader worker
+  num_workers: 8           # per GPU
+
+training:
+  total_steps: 80000
+  total_batch_size: 512
+  grad_accum_steps: 8
+  seed: 0
+  precision: bf16
+  ema_decay: 0.9978
+  clip_grad: 3.0
+  perceptual_weight: 1.0
+  flow_weight: 1.0         # weight of the flow-matching loss (a sum over the flow_steps draws)
+  optimizer:
+    lr: 5.0e-5             # multiplied by max(1, total_batch_size / 384)
+    min_lr: 5.0e-5         # = lr: no decay
+    betas: [0.9, 0.999]
+    weight_decay: 0.0
+  # Linear warmup to lr, then constant.
+  lr_schedule:
+    warmup_steps: 2000
+  log_interval: 20
+  checkpoint_interval: 1000
+  max_keep_checkpoints: 3
+  save_steps: [10000, 20000, 40000, 60000, 80000]
+  # Sample grid of the EMA model for fixed prompts, written to <output-dir>/samples.
+  sample:
+    every_steps: 1000
+    cfg_scale: 6.0
+    num_steps: 50
